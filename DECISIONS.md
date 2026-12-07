@@ -22,3 +22,4 @@
 - **Botón "Corregir" vuelve, solo para cambiar la agencia** (PO), en pedidos con envío por agencia ("Por revisar" y
   "Agencia elegida"). Lista las agencias del departamento, pide confirmación y guarda `NOMBRE, dirección` en la columna
   DIRECCIÓN de la hoja; el valor anterior queda como nota de la celda. Reemplaza la decisión de no guardar en la hoja.
+- **Distrito vacío en un pedido de provincia** se trata como envío por agencia ("Por revisar", con botón Corregir).

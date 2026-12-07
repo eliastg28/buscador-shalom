@@ -1180,7 +1180,10 @@ function rowFields(i) {
     return m[k] ? clean(row[m[k]]) : '';
   };
   // El tipo de envío sale siempre de la hoja, aunque se corrija la fila
-  const envio = tipoEnvio(m.distrito ? row[m.distrito] : '');
+  let envio = tipoEnvio(m.distrito ? row[m.distrito] : '');
+  // Pedido de provincia con la columna Distrito vacía: no hay dirección de casa que ubicar, va por agencia
+  if (!envio && m.distrito && !clean(row[m.distrito]) && get('departamento')
+    && !isLima({ departamento: quitarEtiquetas(get('departamento')), provincia: quitarEtiquetas(get('provincia')) })) envio = 'agencia';
   const distrito = quitarEtiquetas(get('distrito'));
   return {
     envio,
