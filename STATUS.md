@@ -13,6 +13,7 @@
 - Formato antiguo (Excel anterior, 11 pedidos): se siguen ubicando por dirección como antes; Lima → "Motorizado".
 - Scroll: la pantalla no se mueve sola durante el proceso (posición 0 todo el tiempo).
 - Sin errores de JavaScript. Escritorio y celular revisados.
+- Sin botón "Corregir": mismos resultados con el Excel real. La conexión con Google Sheets no se volvió a probar tras quitarlo.
 
 ## Pendiente
 

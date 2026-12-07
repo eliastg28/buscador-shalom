@@ -16,3 +16,5 @@
   (decisión del PO). Mensajes, WhatsApp y estados siguen igual.
 - **Sin salto automático** a la fila que se procesa: el usuario controla el scroll (pedido del PO).
 - La columna Referencia ya no se usa en pedidos con agencia elegida.
+- **Botón "Corregir" eliminado** (pedido del PO), con su ventana para editar dirección y coordenadas y elegir agencia.
+  Se recupera desde git (commit 3dc127f). La agencia elegida no se guarda en la hoja (decisión del PO).

@@ -224,7 +224,6 @@ body.has-bulk #toasts { bottom: 96px; }
 .col-agency { min-width: 150px; }
 .col-agaddr { min-width: 170px; }
 .col-prec { min-width: 150px; }
-.prec-action { margin-top: 8px; }
 .sub { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
 .ag-name { font-weight: 650; }
 .km { font-weight: 700; }
@@ -293,26 +292,8 @@ body.has-bulk #toasts { bottom: 96px; }
 .empty { padding: 28px; text-align: center; color: var(--muted); }
 
 /* Diálogo */
-dialog { width: min(680px, calc(100vw - 32px)); max-height: calc(100vh - 32px); border: 1px solid var(--border); border-radius: 16px; padding: 0; background: var(--surface); color: var(--text); box-shadow: 0 20px 60px rgba(0,0,0,.35); }
-dialog::backdrop { background: rgba(10, 15, 30, .55); }
-.dlg-body { padding: 20px 22px 22px; }
-.dlg-head { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; }
-.dlg-head h2 { font-size: 18px; flex: 1; }
 .icon-btn { appearance: none; background: transparent; border: 0; color: var(--muted); font-size: 24px; line-height: 1; cursor: pointer; padding: 4px 8px; border-radius: 8px; }
 .icon-btn:hover { color: var(--text); background: var(--surface-2); }
-.dlg-client { color: var(--muted); margin: 0 0 6px; font-size: 14px; }
-.dlg-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
-.dlg-grid .full { grid-column: 1 / -1; }
-.dlg-section { border-top: 1px solid var(--border); margin-top: 18px; padding-top: 14px; }
-.dlg-section h3 { font-size: 14px; margin-bottom: 4px; }
-.dlg-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
-.choices { display: grid; gap: 8px; margin-top: 10px; }
-.choice { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; }
-.choice:hover { border-color: var(--border-strong); }
-.choice input { margin-top: 4px; accent-color: var(--accent); }
-.choice.sel { border-color: var(--accent); background: var(--accent-soft); }
-.choice .grow { flex: 1; min-width: 0; }
-.choice .km { white-space: nowrap; }
 
 /* Avisos flotantes */
 #toasts { position: fixed; right: 16px; bottom: 16px; display: grid; gap: 8px; z-index: 50; max-width: min(420px, calc(100vw - 32px)); }
@@ -354,13 +335,12 @@ footer.site p { margin: 4px 0; }
   .container { padding-left: 16px; padding-right: 16px; }
   .card { padding: 16px; }
   .brand h1 { font-size: 18px; }
-  .map-grid, .dlg-grid { grid-template-columns: 1fr; }
+  .map-grid { grid-template-columns: 1fr; }
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .segmented { grid-template-columns: 1fr; }
   .zone-filter { display: flex; width: 100%; }
   .zone-filter button { flex: 1 1 0; padding: 7px 4px; font-size: 12.5px; white-space: normal; line-height: 1.25; }
   .zone-filter button small { display: block; margin: 0; }
-  .dlg-body { padding: 16px; }
 }
 </style>
 </head>
@@ -547,7 +527,7 @@ footer.site p { margin: 4px 0; }
       <button type="button" class="btn btn-ghost btn-sm" id="bulkClear">Quitar selección</button>
     </div>
     <p class="hint" id="bulkHint" hidden>Para cambiar varios pedidos a la vez, márcalos en la primera columna. Con <b>Shift</b> marcas todos los que hay entre dos clics, y la casilla del título marca todos los visibles (por ejemplo, filtra por <b>Pendiente</b> y márcalos todos).</p>
-    <p class="hint">La distancia es en línea recta (fórmula de Haversine). Revisa las filas marcadas como <b>Por revisar</b> o <b>No ubicados</b> con el botón <b>Corregir</b>.</p>
+    <p class="hint">La distancia es en línea recta (fórmula de Haversine). Confirma con el cliente las filas marcadas como <b>Por revisar</b> o <b>No ubicados</b>.</p>
   </section>
 
   <footer class="site">
@@ -556,41 +536,8 @@ footer.site p { margin: 4px 0; }
   </footer>
 </main>
 
-<dialog id="dlg" aria-labelledby="dlgTitle">
-  <div class="dlg-body">
-    <div class="dlg-head">
-      <h2 id="dlgTitle">Corregir ubicación</h2>
-      <button type="button" class="icon-btn" id="dlgClose" aria-label="Cerrar">×</button>
-    </div>
-    <p class="dlg-client" id="dlgClient"></p>
-    <div class="dlg-grid">
-      <div class="full"><label class="label" for="eDir">Dirección</label><input type="text" id="eDir"></div>
-      <div><label class="label" for="eDep">Departamento</label><input type="text" id="eDep" list="deptList"></div>
-      <div><label class="label" for="eProv">Provincia</label><input type="text" id="eProv"></div>
-      <div class="full"><label class="label" for="eDist">Distrito</label><input type="text" id="eDist"></div>
-      <div class="full"><label class="label" for="eRef">Referencia de dirección</label><input type="text" id="eRef"></div>
-    </div>
-    <div class="dlg-actions"><button type="button" class="btn btn-secondary" id="eSearch">Buscar de nuevo</button></div>
 
-    <div class="dlg-section">
-      <h3>¿Ya sabes dónde es?</h3>
-      <p class="hint" style="margin-top:0">Pega coordenadas (clic derecho en Google Maps y copiar) o un enlace largo de Google Maps.</p>
-      <div class="input-row" style="margin-top:8px">
-        <input type="text" id="eCoords" placeholder="-8.11167, -79.02869">
-        <button type="button" class="btn btn-secondary" id="eUseCoords">Usar</button>
-      </div>
-    </div>
 
-    <div class="dlg-section" id="eAgBox">
-      <h3>Agencias cercanas</h3>
-      <p class="hint" style="margin-top:0">Elige otra agencia si el cliente prefiere una distinta.</p>
-      <div class="choices" id="eAgencies"></div>
-    </div>
-    <div id="eMsg" class="alert" hidden></div>
-  </div>
-</dialog>
-
-<datalist id="deptList"></datalist>
 <div id="toasts" aria-live="polite"></div>
 
 <script>
@@ -909,7 +856,6 @@ const state = {
   filterZone: 'all',
   filterEstado: 'all',
   filterText: '',
-  editIndex: -1,
 };
 
 function newResult() {
@@ -1889,7 +1835,7 @@ function buildNote(r) {
   if (!g) {
     notes.push(r.agency
       ? 'No se ubicó la dirección; se sugiere una agencia del distrito indicado.'
-      : 'No se pudo ubicar la dirección. Usa "Corregir" para editarla o pegar coordenadas.');
+      : 'No se pudo ubicar la dirección. Confirma la agencia con el cliente.');
   } else if (g.precision === 'manual') notes.push('Coordenadas ingresadas manualmente.');
   else if (g.precision === 'exacta') notes.push(`Se encontró la dirección con número${g.matched ? ` en «${g.matched}»` : ''}.`);
   else if (g.precision === 'numeracion') {
@@ -2292,7 +2238,7 @@ async function refreshSheet(first = false) {
   if (Sheet.loading) return false;
   if (!first && !Sheet.active) return false;
   // No se cambia la tabla mientras se procesa, se guarda un estado o se corrige una fila
-  const busy = state.processing || Sheet.saving || state.editIndex >= 0
+  const busy = state.processing || Sheet.saving
     || (document.activeElement && document.activeElement.matches('.estado-sel'));
   if (!first && busy) { scheduleSheet(); return false; }
   Sheet.loading = true;
@@ -2612,7 +2558,6 @@ function setProcessingUi(on) {
   $('#progressWrap').hidden = false;
   $('#progressWrap').classList.toggle('running', on);
   document.querySelectorAll('#mapGrid select, #sheetSelect, input[name=provider], #gKey, #fileInput, #agFile, #btnRemoveFile, #shConnect, #shDisconnect').forEach((el) => { el.disabled = on; });
-  document.querySelectorAll('[data-edit]').forEach((b) => { b.disabled = on; });
   if (on) $('#estimate').textContent = '';
 }
 
@@ -2691,7 +2636,7 @@ function rowHtml(i) {
     <td class="col-agency" data-label="Agencia Shalom Sugerida">${agCell}</td>
     <td class="col-agaddr" data-label="Dirección Agencia">${a ? `<div>${esc(a.direccion)}</div>${a.referencia ? `<div class="sub">${esc(a.referencia)}</div>` : ''}` : '—'}</td>
     <td class="num" data-label="Distancia (km)">${r.km != null ? `<span class="km">${fmtKm(r.km)}</span>` : '—'}</td>
-    <td class="col-prec" data-label="Precisión">${badgeHtml(r)}${r.note ? `<div class="sub">${esc(r.note)}</div>` : ''}<div class="prec-action"><button type="button" class="btn btn-ghost btn-sm" data-edit="${i}" ${state.processing ? 'disabled' : ''}>Corregir</button></div></td>
+    <td class="col-prec" data-label="Precisión">${badgeHtml(r)}${r.note ? `<div class="sub">${esc(r.note)}</div>` : ''}</td>
     <td data-label="Ver agencia">${links}</td>`;
 }
 
@@ -2800,159 +2745,6 @@ function updateProviderUi() {
 /* ============================================================
    CORRECCIÓN MANUAL
    ============================================================ */
-function parseCoords(s) {
-  const t = String(s || '').trim();
-  if (!t) return null;
-  const patterns = [
-    /!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/,
-    /[?&](?:q|query|ll|destination|center|daddr)=(-?\d{1,2}\.\d+)\s*(?:,|%2C)\s*(-?\d{1,3}\.\d+)/i,
-    /@(-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)/,
-    /(-?\d{1,2}\.\d+)\s*[,;\s]\s*(-?\d{1,3}\.\d+)/,
-  ];
-  for (const re of patterns) {
-    const m = t.match(re);
-    if (m) {
-      const lat = Number(m[1]);
-      const lng = Number(m[2]);
-      if (lat > -19 && lat < 1 && lng > -82 && lng < -68) return { lat, lng };
-    }
-  }
-  return null;
-}
-
-function openEditor(i) {
-  state.editIndex = i;
-  const f = rowFields(i);
-  $('#dlgClient').textContent = [f.nombre || `Fila ${i + 1}`, f.whatsapp].filter(Boolean).join(' · ');
-  $('#eDir').value = f.direccion;
-  $('#eDist').value = f.distrito || f.ciudad;
-  $('#eProv').value = f.provincia;
-  $('#eDep').value = f.departamento;
-  $('#eRef').value = f.referencia;
-  $('#eCoords').value = '';
-  editorMsg('');
-  renderEditorAgencies();
-  const dlg = $('#dlg');
-  if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', '');
-}
-
-function closeEditor() {
-  const dlg = $('#dlg');
-  if (typeof dlg.close === 'function') dlg.close(); else dlg.removeAttribute('open');
-  state.editIndex = -1;
-}
-
-function editorMsg(text, kind = 'info') {
-  const el = $('#eMsg');
-  el.className = `alert ${kind}`;
-  el.textContent = text;
-  el.hidden = !text;
-}
-
-function renderEditorAgencies() {
-  const i = state.editIndex;
-  if (i < 0) return;
-  const r = state.results[i];
-  const f = rowFields(i);
-  let list = r.geo ? nearestAgencies(r.geo.lat, r.geo.lng, 6) : localAgencies(f, true).slice(0, 6).map((a) => ({ a, km: null }));
-  if (f.envio === 'agencia' && !r.geo) {
-    // Agencia elegida: las del departamento con nombre más parecido
-    const { nombre, direccion } = splitAgencyText(f.direccion);
-    const orden = nombre ? rankByName(f, nombre, direccion).map((x) => x.a) : capitalAgencies(f);
-    list = [...r.alternatives.map((x) => x.a), ...orden].filter((a, k, arr) => a !== r.agency && arr.indexOf(a) === k).slice(0, 6).map((a) => ({ a, km: null }));
-  }
-  if (r.agency && !list.some((x) => x.a === r.agency)) list = [{ a: r.agency, km: r.km }, ...list];
-  $('#eAgBox').hidden = !list.length;
-  $('#eAgencies').innerHTML = list.map(({ a, km }) => `
-    <label class="choice ${r.agency === a ? 'sel' : ''}">
-      <input type="radio" name="eAgency" value="${esc(a.id)}" ${r.agency === a ? 'checked' : ''}>
-      <span class="grow"><span class="ag-name">${esc(a.nombre)}</span><span class="sub" style="display:block">${esc(a.direccion)} · ${esc([a.distrito, a.departamento].filter(Boolean).join(', '))}</span></span>
-      <span class="km">${km != null ? fmtKm(km) : ''}</span>
-    </label>`).join('');
-}
-
-async function editorSearch() {
-  const i = state.editIndex;
-  if (i < 0 || state.processing) return;
-  const r = state.results[i];
-  const distrito = $('#eDist').value;
-  r.edits = {
-    direccion: $('#eDir').value,
-    departamento: $('#eDep').value,
-    provincia: $('#eProv').value,
-    distrito,
-    ciudad: state.mapping.distrito ? undefined : distrito,
-    referencia: $('#eRef').value,
-  };
-  r.manualGeo = null;
-  r.manualAgencyId = null;
-  const btn = $('#eSearch');
-  btn.disabled = true;
-  btn.textContent = 'Buscando…';
-  editorMsg('');
-  state.abort = new AbortController();
-  try {
-    await prepareProvider();
-    r.status = 'processing';
-    updateRow(i);
-    await processRow(i);
-    GeoCache.save();
-    if (r.envio === 'lima') editorMsg('Pedido de Lima: se entrega por motorizado, no necesita agencia.', 'ok');
-    else if (r.match === 'elegida') editorMsg(`Agencia encontrada: ${r.agency.nombre}.`, 'ok');
-    else if (r.match === 'sugerida') editorMsg(`Revisa la agencia: ${r.note}`, 'warn');
-    else if (r.geo) editorMsg(`Ubicado (${PREC[r.geo.precision].label}).${r.agency ? ` Agencia sugerida: ${r.agency.nombre}, a ${fmtKm(r.km)}.` : ''}`, 'ok');
-    else editorMsg('No se pudo ubicar. Prueba con otra dirección o pega coordenadas.', 'warn');
-  } catch (err) {
-    r.status = 'error';
-    r.geo = null;
-    r.agency = null;
-    r.km = null;
-    r.note = err.message;
-    editorMsg(err.message, 'error');
-  } finally {
-    state.abort = null;
-    btn.disabled = false;
-    btn.textContent = 'Buscar de nuevo';
-    updateRow(i);
-    renderStats();
-    updateProcessButton();
-    if (state.editIndex === i) renderEditorAgencies();
-  }
-}
-
-async function editorUseCoords() {
-  const i = state.editIndex;
-  if (i < 0) return;
-  const raw = $('#eCoords').value;
-  if (/goo\.gl|maps\.app/i.test(raw)) { editorMsg('Los enlaces cortos de Google Maps no incluyen coordenadas. Ábrelo, haz clic derecho sobre el punto y copia las coordenadas.', 'warn'); return; }
-  const c = parseCoords(raw);
-  if (!c) { editorMsg('No se reconocieron coordenadas válidas del Perú. Ejemplo: -8.11167, -79.02869', 'warn'); return; }
-  const r = state.results[i];
-  r.manualGeo = { lat: c.lat, lng: c.lng, precision: 'manual', via: 'manual', query: raw, display: '' };
-  r.manualAgencyId = null;
-  await processRow(i);
-  updateRow(i);
-  renderStats();
-  updateProcessButton();
-  renderEditorAgencies();
-  editorMsg(r.agency ? `Listo: ${r.agency.nombre}, a ${fmtKm(r.km)}.` : 'Coordenadas guardadas.', 'ok');
-}
-
-function editorPickAgency(id) {
-  const i = state.editIndex;
-  if (i < 0) return;
-  const r = state.results[i];
-  r.manualAgencyId = id;
-  assignAgency(r, rowFields(i));
-  r.match = 'manual';
-  r.status = 'done';
-  r.note = buildNote(r);
-  updateRow(i);
-  renderStats();
-  updateProcessButton();
-  renderEditorAgencies();
-}
-
 /* ============================================================
    MENSAJE PARA WHATSAPP
    ============================================================ */
@@ -3432,17 +3224,7 @@ function bindEvents() {
     if (c) { copyMessage(Number(c.dataset.copy)); return; }
     const w = e.target.closest('[data-send]');
     if (w) { sendWhatsApp(Number(w.dataset.send)); return; }
-    const b = e.target.closest('[data-edit]');
-    if (b && !state.processing) openEditor(Number(b.dataset.edit));
   });
-  $('#dlgClose').addEventListener('click', closeEditor);
-  $('#dlg').addEventListener('click', (e) => { if (e.target === $('#dlg')) closeEditor(); });
-  $('#dlg').addEventListener('close', () => { state.editIndex = -1; });
-  $('#eSearch').addEventListener('click', editorSearch);
-  $('#eUseCoords').addEventListener('click', editorUseCoords);
-  $('#eCoords').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); editorUseCoords(); } });
-  $('#eAgencies').addEventListener('change', (e) => { if (e.target.name === 'eAgency') editorPickAgency(e.target.value); });
-
   window.addEventListener('beforeunload', (e) => {
     // Solo avisa en el proceso manual: el automático de Google Sheets se retoma al volver a abrir
     if (state.processing && !state.autoRun) { e.preventDefault(); e.returnValue = ''; }
@@ -3506,7 +3288,6 @@ function init() {
     if (state.rows.length) renderTable();
     toast('Se restauraron los mensajes originales.');
   });
-  $('#deptList').innerHTML = DEPARTAMENTOS.map((d) => `<option value="${esc(d)}">`).join('');
   GeoCache.load();
   const settings = store.get(CONFIG.SETTINGS_KEY, {}) || {};
   if (settings.provider === 'google' || settings.provider === 'nominatim') state.provider = settings.provider;
@@ -3529,7 +3310,7 @@ function init() {
 }
 
 // Acceso para pruebas desde la consola del navegador
-window.BuscadorShalom = { state, haversineKm, cleanAddress, extractLandmark, extractZona, expandCity, buildSearchAddress, parseCoords, normDept, sameDept, autoMap, textSim, placeOf, districtArea, geocodeClient, Geo, pickCandidate, cleanAddress, streetPart, lastNumber, buildMessage, messageFor, waSendUrl, Sheet, estadoOf, rowFields, agencyNameScore, splitAgencyText, localidadDe, rankByName, capitalAgencies };
+window.BuscadorShalom = { state, haversineKm, cleanAddress, extractLandmark, extractZona, expandCity, buildSearchAddress, normDept, sameDept, autoMap, textSim, placeOf, districtArea, geocodeClient, Geo, pickCandidate, cleanAddress, streetPart, lastNumber, buildMessage, messageFor, waSendUrl, Sheet, estadoOf, rowFields, agencyNameScore, splitAgencyText, localidadDe, rankByName, capitalAgencies };
 
 init();
 })();
