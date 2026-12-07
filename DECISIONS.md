@@ -24,3 +24,4 @@
   DIRECCIÓN de la hoja; el valor anterior queda como nota de la celda. Reemplaza la decisión de no guardar en la hoja.
 - **Distrito vacío en un pedido de provincia** se trata como envío por agencia ("Por revisar", con botón Corregir).
 - Distrito "-" cuenta como vacío; si Departamento está vacío se toma de Provincia (filas antiguas de la hoja).
+- **Mensajes:** el de provincia lleva dirección y referencia de la agencia; los pedidos "Por revisar" tienen su propio mensaje con las agencias sugeridas de la misma provincia. Lima no cambia.

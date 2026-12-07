@@ -489,9 +489,12 @@ footer.site p { margin: 4px 0; }
         <p class="hint" style="margin:0">El primer mensaje. Los clientes de la provincia de Lima y del Callao reciben el de motorizado; los demás, el de la agencia Shalom. Con un archivo Excel (sin Google Sheets) siempre se usa este mensaje.</p>
         <label class="label" for="msgTemplate">Provincias (agencia Shalom)</label>
         <p class="hint" style="margin:0 0 8px">Campos: <code>{nombre}</code> primer nombre del cliente, <code>{agencia}</code> nombre de la agencia,
-          <code>{detalle}</code> la referencia de la agencia (o su dirección si Shalom no publica referencia),
+          <code>{detalle}</code> la dirección y la referencia de la agencia,
           <code>{referencia}</code>, <code>{direccion}</code>, <code>{distrito}</code> de la agencia.</p>
         <textarea id="msgTemplate" spellcheck="false"></textarea>
+        <label class="label" for="msgTemplateRevisar">Provincias · Por revisar (confirmar la agencia)</label>
+        <p class="hint" style="margin:0 0 8px">Se usa cuando falta confirmar la agencia. <code>{opciones}</code> lista las agencias sugeridas con su dirección.</p>
+        <textarea id="msgTemplateRevisar" spellcheck="false"></textarea>
         <label class="label" for="msgTemplateLima">Lima y Callao (motorizado)</label>
         <p class="hint" style="margin:0 0 8px">Campos: <code>{nombre}</code> primer nombre del cliente, <code>{direccion_cliente}</code> su dirección y distrito,
           <code>{referencia_cliente}</code> su referencia, <code>{precio}</code> la columna Precio del Excel (por ejemplo 99.90).</p>
@@ -2641,6 +2644,7 @@ function rowHtml(i) {
   // En Lima y Callao el mensaje no depende de la agencia: se puede copiar desde el inicio
   const msg = messageFor(i);
   const msgTitle = !msg ? '' : msg.kind === 'lima' ? 'Copia el mensaje de entrega por motorizado en Lima'
+    : msg.kind === 'revisar' ? 'Copia el mensaje para confirmar la agencia con el cliente'
     : msg.kind === 'agencia' ? 'Copia el mensaje de WhatsApp con esta agencia' : `Copia el mensaje del estado «${msg.estado}»`;
   const copyBtn = msg
     ? `<div class="copy-row"><button type="button" class="btn btn-secondary btn-sm btn-copy${r.copied ? ' copied' : ''}" data-copy="${i}" title="${esc(msgTitle)}">${r.copied ? 'Copiado ✓' : 'Copiar mensaje'}</button>${waNumber(f.whatsapp) ? `<button type="button" class="btn btn-wa btn-sm" data-send="${i}" title="Abre el chat de este cliente en WhatsApp con el mensaje ya escrito"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4z"/></svg>${r.sent ? 'Abierto ✓' : 'Enviar a WhatsApp'}</button>` : ''}</div>`
@@ -2875,12 +2879,26 @@ const DEFAULT_MESSAGE = [
   '',
   '✅ RECIBIMOS TU PEDIDO',
   '',
-  'Para provincias enviamos por agencia Shalom con pago contra entrega. Ya ubiqué la agencia más cercana a ti 👇',
+  'Para provincias enviamos por agencia Shalom con pago contra entrega. Recogerás tu pedido en esta agencia 👇',
   '',
   '📍 SHALOM - {agencia}',
   '{detalle}',
   '',
-  '¿Te queda bien para recoger tu pedido? 😊',
+  '¿Me confirmas que recogerás ahí? 😊',
+].join('\n');
+
+// Pedidos "Por revisar": falta confirmar la agencia con el cliente
+const MSG_STORAGE_REVISAR = 'buscadorShalom.mensajeRevisar.v1';
+const DEFAULT_MESSAGE_REVISAR = [
+  '¡Hola {nombre} 😊 Te saluda Fiorella de TodoClick.',
+  '',
+  '✅ RECIBIMOS TU PEDIDO',
+  '',
+  'Para provincias enviamos por agencia Shalom con pago contra entrega. Necesito confirmar en qué agencia recogerás tu pedido 👇',
+  '',
+  '{opciones}',
+  '',
+  '¿Cuál te queda mejor? Si prefieres otra, escríbeme su nombre o dirección 😊',
 ].join('\n');
 
 const DEFAULT_MESSAGE_LIMA = [
@@ -2931,6 +2949,11 @@ function firstName(full) {
   return w ? w.charAt(0).toUpperCase() + w.slice(1).toLowerCase() : '';
 }
 
+// Dirección de la agencia donde se recoge, y su referencia si Shalom la publica
+function detalleAgencia(a) {
+  return [a.direccion ? `DIRECCIÓN-  ${titleCase(a.direccion)}` : '', a.referencia ? `REFERENCIA-  ${titleCase(a.referencia)}` : ''].filter(Boolean).join('\n');
+}
+
 // Campos disponibles en los mensajes (los de la agencia quedan vacíos si aún no tiene)
 function messageValues(i) {
   const f = rowFields(i);
@@ -2944,7 +2967,9 @@ function messageValues(i) {
     referencia,
     direccion,
     distrito: a ? titleCase(a.distrito) : '',
-    detalle: a ? (referencia ? `REFERENCIA-  ${referencia}` : `DIRECCIÓN-  ${direccion}`) : '',
+    detalle: a ? detalleAgencia(a) : '',
+    opciones: [a, ...((state.results[i] && state.results[i].alternatives) || []).map((x) => x.a)].filter((x) => x && x.provincia === a?.provincia)
+      .map((x) => `📍 SHALOM - ${x.nombre.toUpperCase()}\nDIRECCIÓN-  ${titleCase(x.direccion)}`).join('\n\n'),
     direccion_cliente: dedupeJoin([f.direccion, f.distrito]),
     referencia_cliente: f.referencia,
     distrito_cliente: f.distrito,
@@ -2960,6 +2985,10 @@ function messageFor(i) {
     if (isLimaRow(i)) return { kind: 'lima', estado: est, text: buildLimaMessage(i) };
     const r = state.results[i];
     if (!r.agency || !(r.status === 'done' || r.status === 'error')) return null;   // aún sin agencia
+    if (category(r) === 'low') {
+      const t = $('#msgTemplateRevisar').value;
+      return { kind: 'revisar', estado: est, text: fillTemplate(t.trim() ? t : DEFAULT_MESSAGE_REVISAR, messageValues(i)) };
+    }
     return { kind: 'agencia', estado: est, text: fillTemplate(messageTemplate(false), messageValues(i)) };
   }
   const t = estadoMsgs[est] || '';
@@ -3366,7 +3395,7 @@ function showSource(src) {
 }
 
 function init() {
-  const templates = [['#msgTemplate', MSG_STORAGE, DEFAULT_MESSAGE], ['#msgTemplateLima', MSG_STORAGE_LIMA, DEFAULT_MESSAGE_LIMA]];
+  const templates = [['#msgTemplate', MSG_STORAGE, DEFAULT_MESSAGE], ['#msgTemplateRevisar', MSG_STORAGE_REVISAR, DEFAULT_MESSAGE_REVISAR], ['#msgTemplateLima', MSG_STORAGE_LIMA, DEFAULT_MESSAGE_LIMA]];
   templates.forEach(([sel, key, def]) => {
     let saved = '';
     try { saved = localStorage.getItem(key) || ''; } catch { saved = ''; }
