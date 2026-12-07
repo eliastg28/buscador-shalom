@@ -64,6 +64,7 @@ function doPost(e) {
     verificarClave(datos.clave);
     if (datos.accion === 'estado') return guardarEstado(datos);
     if (datos.accion === 'estados') return guardarEstados(datos);
+    if (datos.accion === 'agencia') return guardarAgencia(datos);
     throw new Error('Acción no reconocida.');
   });
 }
@@ -259,6 +260,31 @@ function guardarEstado(datos) {
     const indice = ubicarPedido(ctx, datos.fila, datos.huella);
     ctx.hoja.getRange(indice + 1, ctx.colEstado + 1).setValue(estado);
     return { fila: indice + 1, estado: estado };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// Cambia la agencia de un pedido en la columna de dirección. El valor anterior queda como nota de la celda.
+function guardarAgencia(datos) {
+  const valor = String(datos.valor || '').trim();
+  if (!valor || valor.length > 300 || /^[=+@-]/.test(valor)) throw new Error('Agencia no válida.');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const ctx = contextoHoja();
+    const col = ctx.titulos.findIndex(function (t) { return normalizar(t) === normalizar(datos.columna); });
+    if (col < 0 || normalizar(ctx.titulos[col]).indexOf('direccion') < 0) throw new Error('No se encontró la columna de dirección.');
+    const indice = ubicarPedido(ctx, datos.fila, datos.huella);
+    const anterior = String(ctx.valores[indice][col]).trim();
+    if (anterior !== String(datos.anterior || '').trim()) {
+      throw new Error('La dirección cambió en la hoja. Presiona "Actualizar" y vuelve a intentarlo.');
+    }
+    const celda = ctx.hoja.getRange(indice + 1, col + 1);
+    const nota = celda.getNote();
+    celda.setNote((nota ? nota + '\n' : '') + 'Antes: ' + (anterior || '(vacío)'));
+    celda.setValue(valor);
+    return { fila: indice + 1, valor: valor };
   } finally {
     lock.releaseLock();
   }

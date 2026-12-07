@@ -68,6 +68,20 @@ La app detecta las columnas por su nombre. El formato recomendado es el de Pedid
 
 Las demás columnas se conservan en el Excel descargado. También se acepta el formato antiguo con una sola columna "Ciudad y/o Distrito".
 
+### Agencia elegida por el cliente (formulario nuevo)
+
+El tipo de envío se lee en la columna **DISTRITO**:
+
+| DISTRITO | Qué hace la app |
+|---|---|
+| `Envío por AGENCIA` | La columna DIRECCIÓN trae la agencia que eligió el cliente (`NOMBRE DE AGENCIA, dirección`). La app la busca **por nombre** entre las agencias del departamento: **Agencia elegida**. No ubica ninguna dirección. |
+| `… (ContraEntrega)` | Envío por motorizado en Lima: **Motorizado**, sin agencia ni enlaces de Shalom/Maps. |
+| Cualquier otro valor | Formato antiguo: ubica la dirección del cliente y sugiere la agencia más cercana. |
+
+Si el nombre de la agencia no está en la lista de Shalom, la app ubica la dirección escrita y propone las agencias más cercanas como **Por revisar**. Si el pedido no trae agencia, propone las de la ciudad principal del departamento. La columna PROVINCIA del formulario repite el departamento, por eso no se usa para filtrar. Las etiquetas "(Departamento)" y "(ContraEntrega)" se quitan de los mensajes.
+
+**Corregir agencia:** en los pedidos "Por revisar" o "Agencia elegida", el botón **Corregir** muestra las agencias del departamento. Al guardar (con confirmación) se escribe `NOMBRE, dirección` en la columna DIRECCIÓN de la hoja y el valor anterior queda como nota de la celda. Requiere la versión actual de `google_sheets_apps_script.gs`.
+
 ## Lima y Callao
 
 Los clientes de la provincia de Lima y de la provincia del Callao se entregan por motorizado. En los resultados puedes filtrar **Todos**, **Lima y Callao** o **Provincias**. El botón **Copiar mensaje** de un cliente de Lima o Callao arma el mensaje de motorizado con su dirección y el precio de la columna PRECIO. Los demás clientes reciben el mensaje con la agencia Shalom más cercana. Los dos mensajes se pueden editar en "Mensajes para WhatsApp". El Excel descargado incluye la columna "Tipo de Envío".
