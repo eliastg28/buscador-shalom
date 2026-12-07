@@ -206,8 +206,6 @@ table.results tbody tr.cat-mid td:first-child { box-shadow: inset 3px 0 0 var(--
 table.results tbody tr.cat-low td:first-child { box-shadow: inset 3px 0 0 var(--low); }
 table.results tbody tr.cat-bad td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
 table.results tbody tr.cat-processing { background: var(--accent-soft); }
-.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-th.num { text-align: right; }
 .c-idx { color: var(--muted); width: 34px; white-space: nowrap; }
 .c-sel { width: 34px; }
 .c-sel input, #selAll { width: 18px; height: 18px; margin: 2px 0 0; cursor: pointer; accent-color: var(--accent); }
@@ -328,7 +326,6 @@ footer.site p { margin: 4px 0; }
   body.has-bulk #toasts { bottom: 170px; }
   table.results td.empty { display: block; }
   table.results td.empty::before { content: none; }
-  .num { text-align: left; }
   .maplinks { flex-direction: row; flex-wrap: wrap; gap: 4px 14px; }
 }
 @media (max-width: 600px) {
@@ -509,7 +506,6 @@ footer.site p { margin: 4px 0; }
             <th>Dirección</th>
             <th>Agencia Shalom Sugerida</th>
             <th>Dirección Agencia</th>
-            <th class="num">Distancia (km)</th>
             <th>Precisión</th>
             <th>Ver agencia</th>
           </tr>
@@ -527,7 +523,7 @@ footer.site p { margin: 4px 0; }
       <button type="button" class="btn btn-ghost btn-sm" id="bulkClear">Quitar selección</button>
     </div>
     <p class="hint" id="bulkHint" hidden>Para cambiar varios pedidos a la vez, márcalos en la primera columna. Con <b>Shift</b> marcas todos los que hay entre dos clics, y la casilla del título marca todos los visibles (por ejemplo, filtra por <b>Pendiente</b> y márcalos todos).</p>
-    <p class="hint">La distancia es en línea recta (fórmula de Haversine). Confirma con el cliente las filas marcadas como <b>Por revisar</b> o <b>No ubicados</b>.</p>
+    <p class="hint">Confirma con el cliente las filas marcadas como <b>Por revisar</b> o <b>No ubicados</b>.</p>
   </section>
 
   <footer class="site">
@@ -608,7 +604,6 @@ const OUT_COLS = {
   agProv: 'Provincia Agencia',
   agDep: 'Departamento Agencia',
   agHorario: 'Horario Agencia',
-  km: 'Distancia (km)',
   linkAg: 'Link Google Maps Agencia',
   linkRuta: 'Link Ruta Cliente a Agencia',
   otras: 'Otras Agencias Cercanas',
@@ -2635,7 +2630,6 @@ function rowHtml(i) {
     </td>
     <td class="col-agency" data-label="Agencia Shalom Sugerida">${agCell}</td>
     <td class="col-agaddr" data-label="Dirección Agencia">${a ? `<div>${esc(a.direccion)}</div>${a.referencia ? `<div class="sub">${esc(a.referencia)}</div>` : ''}` : '—'}</td>
-    <td class="num" data-label="Distancia (km)">${r.km != null ? `<span class="km">${fmtKm(r.km)}</span>` : '—'}</td>
     <td class="col-prec" data-label="Precisión">${badgeHtml(r)}${r.note ? `<div class="sub">${esc(r.note)}</div>` : ''}</td>
     <td data-label="Ver agencia">${links}</td>`;
 }
@@ -2711,7 +2705,7 @@ function updateFilterCount() {
   $('#filterCount').textContent = visible === total ? `${total} filas` : `${visible} de ${total} filas`;
   const empty = $('#tbody .empty-row');
   if (!visible && total) {
-    if (!empty) $('#tbody').insertAdjacentHTML('beforeend', `<tr class="empty-row"><td colspan="${Sheet.active ? 11 : 9}" class="empty">No hay filas con este filtro.</td></tr>`);
+    if (!empty) $('#tbody').insertAdjacentHTML('beforeend', `<tr class="empty-row"><td colspan="${Sheet.active ? 10 : 8}" class="empty">No hay filas con este filtro.</td></tr>`);
   } else if (empty) {
     empty.remove();
   }
@@ -3010,7 +3004,6 @@ function exportExcel() {
       agProv: a ? a.provincia : '',
       agDep: a ? a.departamento : '',
       agHorario: a ? a.horario : '',
-      km: r.km != null ? round(r.km, 2) : '',
       linkAg: a ? mapsAgencyUrl(a) : '',
       linkRuta: a && g ? routeUrl(g, a) : '',
       otras: r.alternatives.map((x) => `${x.a.nombre}${x.km != null ? ` (${x.km.toFixed(2)} km)` : ''}`).join('; '),
@@ -3022,14 +3015,11 @@ function exportExcel() {
   const ws = XLSX.utils.aoa_to_sheet(aoa);
   const col = (name) => header.indexOf(name);
   const linkCols = [col(OUT_COLS.linkAg), col(OUT_COLS.linkRuta)];
-  const kmCol = col(OUT_COLS.km);
   for (let R = 1; R < aoa.length; R++) {
     linkCols.forEach((C) => {
       const cell = ws[XLSX.utils.encode_cell({ r: R, c: C })];
       if (cell && cell.v) cell.l = { Target: String(cell.v), Tooltip: C === linkCols[0] ? 'Abrir la ficha de la agencia en Google Maps' : 'Ver la ruta del cliente a la agencia' };
     });
-    const kc = ws[XLSX.utils.encode_cell({ r: R, c: kmCol })];
-    if (kc && typeof kc.v === 'number') kc.z = '0.00';
   }
   ws['!cols'] = header.map((h, c) => {
     let w = String(h).length;
