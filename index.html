@@ -233,6 +233,20 @@ body.has-bulk #toasts { bottom: 96px; }
 .badge.processing { background: var(--accent-soft); color: var(--accent); }
 .spinner { width: 12px; height: 12px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+.prec-action { margin-top: 8px; }
+dialog.ag-dlg { width: min(560px, calc(100vw - 24px)); max-height: calc(100vh - 24px); border: 1px solid var(--border); border-radius: 16px; padding: 0; background: var(--surface); color: var(--text); box-shadow: 0 20px 60px rgba(0,0,0,.35); }
+dialog.ag-dlg[open] { display: flex; flex-direction: column; }
+dialog.ag-dlg::backdrop { background: rgba(10, 15, 30, .55); }
+.ag-head { padding: 18px 20px 12px; border-bottom: 1px solid var(--border); }
+.ag-head h2 { font-size: 18px; }
+.ag-head p { margin: 4px 0 12px; color: var(--muted); font-size: 14px; }
+.ag-list { overflow-y: auto; padding: 4px 20px 12px; flex: 1; min-height: 160px; }
+.ag-list h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 12px 0 6px; }
+.ag-opt { display: flex; gap: 10px; align-items: flex-start; padding: 9px 12px; margin-bottom: 6px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; }
+.ag-opt:hover { border-color: var(--border-strong); }
+.ag-opt:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.ag-opt input { margin-top: 4px; accent-color: var(--accent); }
+.ag-foot { display: flex; justify-content: flex-end; gap: 10px; padding: 12px 20px; border-top: 1px solid var(--border); }
 .tag { display: inline-block; margin-top: 4px; padding: 1px 8px; border-radius: 6px; font-size: 11.5px; font-weight: 600; background: var(--mid-bg); color: var(--mid); }
 .tag.tag-lima { background: var(--accent-soft); color: var(--accent); margin: 0 0 6px; }
 .zone-filter { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 10px; overflow: hidden; }
@@ -533,6 +547,19 @@ footer.site p { margin: 4px 0; }
 </main>
 
 
+
+<dialog class="ag-dlg" id="agDlg" aria-labelledby="agTitle">
+  <div class="ag-head">
+    <h2 id="agTitle">Corregir agencia</h2>
+    <p id="agClient"></p>
+    <input type="search" id="agSearch" placeholder="Buscar por nombre, distrito o calle…" aria-label="Buscar agencia">
+  </div>
+  <div class="ag-list" id="agList"></div>
+  <div class="ag-foot">
+    <button type="button" class="btn btn-ghost" id="agCancel">Cancelar</button>
+    <button type="button" class="btn btn-primary" id="agSave" disabled>Guardar</button>
+  </div>
+</dialog>
 
 <div id="toasts" aria-live="polite"></div>
 
@@ -2233,7 +2260,7 @@ async function refreshSheet(first = false) {
   if (Sheet.loading) return false;
   if (!first && !Sheet.active) return false;
   // No se cambia la tabla mientras se procesa, se guarda un estado o se corrige una fila
-  const busy = state.processing || Sheet.saving
+  const busy = state.processing || Sheet.saving || $('#agDlg').open
     || (document.activeElement && document.activeElement.matches('.estado-sel'));
   if (!first && busy) { scheduleSheet(); return false; }
   Sheet.loading = true;
@@ -2630,7 +2657,7 @@ function rowHtml(i) {
     </td>
     <td class="col-agency" data-label="Agencia Shalom Sugerida">${agCell}</td>
     <td class="col-agaddr" data-label="Dirección Agencia">${a ? `<div>${esc(a.direccion)}</div>${a.referencia ? `<div class="sub">${esc(a.referencia)}</div>` : ''}` : '—'}</td>
-    <td class="col-prec" data-label="Precisión">${badgeHtml(r)}${r.note ? `<div class="sub">${esc(r.note)}</div>` : ''}</td>
+    <td class="col-prec" data-label="Precisión">${badgeHtml(r)}${r.note ? `<div class="sub">${esc(r.note)}</div>` : ''}${f.envio === 'agencia' && !lima && (r.status === 'done' || r.status === 'error') ? `<div class="prec-action"><button type="button" class="btn btn-ghost btn-sm" data-agency="${i}"${r.estadoSaving ? ' disabled' : ''}>Corregir</button></div>` : ''}</td>
     <td data-label="Ver agencia">${links}</td>`;
 }
 
@@ -2739,6 +2766,94 @@ function updateProviderUi() {
 /* ============================================================
    CORRECCIÓN MANUAL
    ============================================================ */
+/* ============================================================
+   CORREGIR LA AGENCIA DE UN PEDIDO (envío por agencia)
+   ============================================================ */
+const agDialog = { result: null, selected: '', saving: false };
+
+// Mismo formato que escribe el formulario de la tienda, para que al recargar se reconozca sola
+const agencyCellText = (a) => [a.nombre.toUpperCase(), a.direccion].filter(Boolean).join(', ');
+
+function renderAgencyList() {
+  const r = agDialog.result;
+  const i = state.results.indexOf(r);
+  if (i < 0) return;
+  const f = rowFields(i);
+  const words = norm($('#agSearch').value).split(' ').filter(Boolean);
+  const pool = deptPool(f).filter((a) => {
+    const hay = norm([a.nombre, a.provincia, a.distrito, a.direccion, a.referencia].join(' '));
+    return words.every((w) => hay.includes(w));
+  }).sort((a, b) => a.provincia.localeCompare(b.provincia) || a.nombre.localeCompare(b.nombre));
+  let prov = null;
+  $('#agList').innerHTML = pool.length ? pool.map((a) => {
+    const head = a.provincia !== prov ? `<h3>Provincia de ${esc(a.provincia)}</h3>` : '';
+    prov = a.provincia;
+    const actual = r.agency === a ? ` · <b>${r.match === 'sugerida' ? 'sugerida' : 'actual'}</b>` : '';
+    return `${head}<label class="ag-opt"><input type="radio" name="agPick" value="${esc(a.id)}"${agDialog.selected === a.id ? ' checked' : ''}>
+      <span><span class="ag-name">${esc(a.nombre)}</span><span class="sub" style="display:block">${esc(a.distrito)}${actual}</span><span class="sub" style="display:block">${esc(a.direccion)}</span></span></label>`;
+  }).join('') : '<p class="sub">No hay agencias con ese texto.</p>';
+}
+
+function openAgencyDialog(i) {
+  const f = rowFields(i);
+  agDialog.result = state.results[i];
+  agDialog.selected = '';
+  agDialog.saving = false;
+  $('#agClient').textContent = `${f.nombre || `Fila ${i + 1}`} · ${f.departamento} · En el pedido: ${f.direccion || '(vacío)'}`;
+  $('#agSearch').value = '';
+  $('#agSave').disabled = true;
+  $('#agSave').textContent = 'Guardar';
+  renderAgencyList();
+  $('#agDlg').showModal();
+}
+
+async function saveAgency() {
+  const r = agDialog.result;
+  const a = state.agencias.find((x) => x.id === agDialog.selected);
+  let i = state.results.indexOf(r);
+  if (!a || i < 0 || agDialog.saving) return;
+  const col = state.mapping.direccion;
+  const nombre = rowFields(i).nombre || `la fila ${i + 1}`;
+  const destino = Sheet.active ? 'Se guardará en Google Sheets.' : 'Quedará en el Excel que descargues.';
+  if (!window.confirm(`¿Cambiar la agencia de ${nombre} a «${a.nombre}»?\n${a.direccion}\n\n${destino}`)) return;
+  const row = state.rows[i];
+  const valor = agencyCellText(a);
+  agDialog.saving = true;
+  $('#agSave').disabled = true;
+  $('#agSave').textContent = 'Guardando…';
+  if (Sheet.active) Sheet.saving++;
+  try {
+    if (Sheet.active) {
+      const res = await sheetRequest({ accion: 'agencia', fila: r.fila, huella: huellaOf(i), columna: col, anterior: row[col] ?? '', valor });
+      r.fila = res.fila;
+    }
+    row[col] = valor;
+    r.geo = null;
+    r.km = null;
+    r.alternatives = [];
+    r.agency = a;
+    r.match = 'elegida';
+    r.envio = 'agencia';
+    r.status = 'done';
+    r.copied = false;
+    r.sent = false;
+    r.note = 'Agencia confirmada con el cliente.';
+    $('#agDlg').close();
+    toast(`Agencia de ${firstName(nombre) || 'el cliente'} cambiada a «${a.nombre}».`, 'ok');
+  } catch (err) {
+    const msg = /acci[oó]n no reconocida/i.test(err.message) ? 'actualiza el código en Apps Script y publica una versión nueva.' : err.message;
+    toast(`No se guardó la agencia: ${msg}`, 'error');
+    $('#agSave').disabled = false;
+    $('#agSave').textContent = 'Guardar';
+  } finally {
+    agDialog.saving = false;
+    if (Sheet.active) Sheet.saving--;
+    i = state.results.indexOf(r);
+    if (i >= 0) updateRow(i);
+    renderStats();
+  }
+}
+
 /* ============================================================
    MENSAJE PARA WHATSAPP
    ============================================================ */
@@ -3168,6 +3283,15 @@ function bindEvents() {
     visibleRows().forEach((i) => setSelected(i, on));
     renderBulkBar();
   });
+  $('#agSearch').addEventListener('input', renderAgencyList);
+  $('#agList').addEventListener('change', (e) => {
+    if (e.target.name !== 'agPick') return;
+    agDialog.selected = e.target.value;
+    $('#agSave').disabled = false;
+  });
+  $('#agSave').addEventListener('click', saveAgency);
+  $('#agCancel').addEventListener('click', () => $('#agDlg').close());
+  $('#agDlg').addEventListener('cancel', (e) => { if (agDialog.saving) e.preventDefault(); });
   $('#bulkApply').addEventListener('click', applyBulkEstado);
   $('#bulkClear').addEventListener('click', clearSelection);
   $('#tbody').addEventListener('change', (e) => {
@@ -3210,6 +3334,8 @@ function bindEvents() {
   $('#tbody').addEventListener('click', (e) => {
     const sh = e.target.closest('[data-shalom]');
     if (sh) { openInShalom(Number(sh.dataset.shalom)); return; }   // el enlace sigue abriendo la página
+    const ag = e.target.closest('[data-agency]');
+    if (ag) { openAgencyDialog(Number(ag.dataset.agency)); return; }
     const c = e.target.closest('[data-copy]');
     if (c) { copyMessage(Number(c.dataset.copy)); return; }
     const w = e.target.closest('[data-send]');

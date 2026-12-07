@@ -19,3 +19,6 @@
 - **Botón "Corregir" eliminado** (pedido del PO), con su ventana para editar dirección y coordenadas y elegir agencia.
   Se recupera desde git (commit 3dc127f). La agencia elegida no se guarda en la hoja (decisión del PO).
 - **Columna "Distancia (km)" eliminada** de la tabla y del Excel descargado (pedido del PO). Se recupera desde git (commit 744cda5).
+- **Botón "Corregir" vuelve, solo para cambiar la agencia** (PO), en pedidos con envío por agencia ("Por revisar" y
+  "Agencia elegida"). Lista las agencias del departamento, pide confirmación y guarda `NOMBRE, dirección` en la columna
+  DIRECCIÓN de la hoja; el valor anterior queda como nota de la celda. Reemplaza la decisión de no guardar en la hoja.

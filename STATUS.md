@@ -15,6 +15,11 @@
 - Sin errores de JavaScript. Escritorio y celular revisados.
 - Sin botón "Corregir": mismos resultados con el Excel real. La conexión con Google Sheets no se volvió a probar tras quitarlo.
 
+- Corregir agencia (hoja simulada con el código real de Apps Script): guardar, cancelar, recargar, hoja cambiada por
+  otro, Apps Script anterior y modo Excel. Formato guardado reconocido en 496/496 agencias.
+
 ## Pendiente
+
+- El PO debe actualizar Apps Script (pegar el código y publicar versión nueva). Sin probar con la hoja real.
 
 - Prueba del PO en local y aprobación para publicar en `main`.
