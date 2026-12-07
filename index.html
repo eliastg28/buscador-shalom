@@ -1191,6 +1191,18 @@ function autoMap(headers) {
   return map;
 }
 
+// Etiquetas del formulario de la tienda: "Lima (Departamento)", "Chorrillos (ContraEntrega)"
+const quitarEtiquetas = (v) => clean(String(v || '').replace(/\s*\((departamento|contra\s*entrega)\)\s*/gi, ' '));
+
+// Tipo de envío según la columna Distrito del formulario: 'agencia' (el cliente eligió una agencia Shalom),
+// 'contraentrega' (motorizado en Lima) o '' (formato antiguo: dirección del cliente)
+function tipoEnvio(distrito) {
+  const d = norm(distrito);
+  if (/\benvio por agencia\b/.test(d)) return 'agencia';
+  if (/\bcontra ?entrega\b/.test(d)) return 'contraentrega';
+  return '';
+}
+
 function rowFields(i) {
   const row = state.rows[i];
   const m = state.mapping;
@@ -1199,12 +1211,16 @@ function rowFields(i) {
     if (edits && edits[k] != null) return clean(edits[k]);
     return m[k] ? clean(row[m[k]]) : '';
   };
+  // El tipo de envío sale siempre de la hoja, aunque se corrija la fila
+  const envio = tipoEnvio(m.distrito ? row[m.distrito] : '');
+  const distrito = quitarEtiquetas(get('distrito'));
   return {
+    envio,
     nombre: get('nombre'),
     whatsapp: get('whatsapp'),
-    departamento: get('departamento'),
-    provincia: get('provincia'),
-    distrito: get('distrito'),
+    departamento: quitarEtiquetas(get('departamento')),
+    provincia: quitarEtiquetas(get('provincia')),
+    distrito: tipoEnvio(distrito) === 'agencia' ? '' : distrito,
     ciudad: get('ciudad'),
     direccion: get('direccion'),
     referencia: get('referencia'),
@@ -1896,9 +1912,163 @@ function buildNote(r) {
 function category(r) {
   if (r.status === 'pending') return 'pending';
   if (r.status === 'processing') return 'processing';
+  if (r.envio === 'lima' && r.status === 'done') return 'ok';
   if (r.status === 'error' || !r.agency) return 'bad';
+  if (r.match === 'elegida' || r.match === 'manual') return 'ok';
+  if (r.match === 'sugerida') return 'low';
   if (!r.geo) return 'low';
   return PREC[r.geo.precision].cat;
+}
+
+/* ---------- Agencia elegida por el cliente (formulario nuevo) ---------- */
+// "OVALO PAPAL, URB. VISTA HERMOSA MZ. F LT. 11" → nombre de la agencia y su dirección
+function splitAgencyText(texto) {
+  const t = clean(texto);
+  const k = t.indexOf(',');
+  return k > 0 ? { nombre: clean(t.slice(0, k)), direccion: clean(t.slice(k + 1)) } : { nombre: t, direccion: '' };
+}
+
+// Capitales de departamento: para sugerir agencias cuando el pedido no dice cuál eligió
+const CAPITALES = {
+  amazonas: 'Chachapoyas', ancash: 'Huaraz', apurimac: 'Abancay', arequipa: 'Arequipa', ayacucho: 'Ayacucho',
+  cajamarca: 'Cajamarca', callao: 'Callao', cusco: 'Cusco', huancavelica: 'Huancavelica', huanuco: 'Huanuco',
+  ica: 'Ica', junin: 'Huancayo', 'la libertad': 'Trujillo', lambayeque: 'Chiclayo', lima: 'Lima', loreto: 'Iquitos',
+  'madre de dios': 'Tambopata', moquegua: 'Moquegua', pasco: 'Chaupimarca', piura: 'Piura', puno: 'Puno',
+  'san martin': 'Tarapoto', tacna: 'Tacna', tumbes: 'Tumbes', ucayali: 'Calleria',
+};
+
+const AG_STOP = new Set(['de', 'la', 'el', 'las', 'los', 'del', 'y', 'en']);
+// Palabras comunes en nombres de agencias: cuentan poco para decidir
+const AG_GENERIC = new Set(['jr', 'jiron', 'av', 'avenida', 'calle', 'ca', 'psje', 'pasaje', 'co', 'mz', 'lt', 'lote', 'urb', 'aahh', 'aa', 'hh', 'ah', 'sector', 'prol', 'prolongacion', 'ctra', 'carretera', 'km', 'nro', 'n', 'centro']);
+const agTokens = (t) => norm(t).split(' ').filter((w) => w && !AG_STOP.has(w));
+const agWeight = (w) => (AG_GENERIC.has(w) ? 0.3 : 1);
+// Distancia de edición que cuenta el intercambio de dos letras vecinas como un solo error ("caiptal" → "capital")
+function editDistance(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      const c = a[i - 1] === b[j - 1] ? 0 : 1;
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + c);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+    }
+  }
+  return d[a.length][b.length];
+}
+const agSame = (w, x) => w === x || (w.length >= 4 && x.length >= 4 && !/\d/.test(w + x)
+  && (wordSim(w, x) >= 0.82 || 1 - editDistance(w, x) / Math.max(w.length, x.length) >= 0.8));
+
+// De 0 a 1: cuánto se parece el nombre escrito en el pedido al nombre de la agencia.
+// Las palabras del lugar de la agencia (departamento, provincia, distrito) también cuentan: "AYACUCHO CARMEN ALTO" = "Carmen Alto".
+function agencyNameScore(q, a) {
+  if (!a._nt) {
+    a._nt = agTokens(a.nombre);
+    a._pt = agTokens([a.departamento, a.provincia, a.distrito].join(' '));
+  }
+  if (norm(q) === norm(a.nombre)) return 1;
+  const qt = agTokens(q);
+  if (!qt.length || !a._nt.length) return 0;
+  const has = (w, list) => list.some((x) => agSame(w, x));
+  let qw = 0;
+  let qm = 0;
+  qt.forEach((w) => { qw += agWeight(w); if (has(w, a._nt) || has(w, a._pt)) qm += agWeight(w); });
+  let nw = 0;
+  let nm = 0;
+  a._nt.forEach((w) => { nw += agWeight(w); if (has(w, qt)) nm += agWeight(w); });
+  return 0.6 * (qm / qw) + 0.4 * (nm / nw);
+}
+
+const deptPool = (f) => state.agencias.filter((a) => sameDept(a.departamento, f.departamento));
+
+// Agencias del departamento ordenadas por parecido del nombre (la dirección desempata)
+function rankByName(f, nombre, direccion) {
+  return deptPool(f)
+    .map((a) => ({ a, score: agencyNameScore(nombre, a) + (direccion ? 0.05 * textSim(direccion, a.direccion) : 0) }))
+    .sort((x, y) => y.score - x.score);
+}
+
+// Agencias de la capital del departamento (y luego el resto del departamento)
+function capitalAgencies(f) {
+  const pool = deptPool(f);
+  const cap = norm(CAPITALES[normDept(f.departamento)] || f.provincia);
+  const enCapital = pool.filter((a) => a._dist === cap || a._prov === cap);
+  return [...enCapital, ...pool.filter((a) => !enCapital.includes(a))];
+}
+
+// Última parte de la dirección del formulario: "Jr. Aguilar N° 872 - Huánuco" → "Huánuco"
+function localidadDe(direccion) {
+  const partes = clean(direccion).split(/\s+[-–]\s+|,\s*/).map(clean).filter(Boolean);
+  const ult = partes.length > 1 ? partes[partes.length - 1] : '';
+  return ult && !/\d/.test(ult) && ult.length <= 30 ? ult : '';
+}
+
+const MATCH_MIN = 0.8;    // parecido mínimo para dar la agencia por encontrada
+const MATCH_GAP = 0.08;   // ventaja mínima sobre la segunda opción
+
+async function processAgencyRow(r, f) {
+  r.geo = null;
+  r.km = null;
+  r.agency = null;
+  r.alternatives = [];
+  r.match = null;
+  const { nombre, direccion } = splitAgencyText(f.direccion);
+  const chosen = r.manualAgencyId ? state.agencias.find((a) => a.id === r.manualAgencyId) : null;
+  const porNombre = nombre ? rankByName(f, nombre, direccion) : [];
+  const otras = (lista, sin) => lista.filter((a) => a !== sin).slice(0, 3).map((a) => ({ a, km: null }));
+
+  if (chosen) {
+    r.agency = chosen;
+    r.match = 'manual';
+    r.alternatives = otras(porNombre.map((x) => x.a), chosen);
+    r.note = 'Agencia elegida manualmente.';
+    return;
+  }
+  if (!nombre) {
+    // El pedido no dice qué agencia eligió: se sugieren las de la capital del departamento
+    const sug = capitalAgencies(f);
+    if (sug.length) { r.agency = sug[0]; r.alternatives = otras(sug, sug[0]); r.match = 'sugerida'; }
+    r.note = `El pedido no indica la agencia elegida. ${sug.length ? `Se sugieren agencias de ${CAPITALES[normDept(f.departamento)] || f.departamento}; confirma con el cliente.` : 'Confirma la agencia con el cliente.'}`;
+    return;
+  }
+  const [best, second] = porNombre;
+  if (best && best.score >= MATCH_MIN && (!second || best.score - second.score >= MATCH_GAP)) {
+    r.agency = best.a;
+    r.match = 'elegida';
+    r.note = norm(nombre) === norm(best.a.nombre) ? 'Agencia elegida por el cliente.' : `Agencia elegida por el cliente (escrita como «${nombre}»).`;
+    return;
+  }
+  // Plan B: el nombre no está en la lista de Shalom. Se ubica la dirección escrita y se proponen las más cercanas.
+  let ranked = [];
+  let geo = null;
+  if (direccion || nombre) {
+    const hint = localidadDe(direccion);
+    try {
+      geo = await geocodeClient({
+        departamento: f.departamento, provincia: '', distrito: hint || CAPITALES[normDept(f.departamento)] || '',
+        ciudad: '', direccion: direccion || nombre, referencia: '',
+      });
+    } catch (err) {
+      if (err.name === 'AbortError' || err.fatal) throw err;
+      geo = null;
+    }
+  }
+  if (geo) {
+    const pool = deptPool(f);
+    ranked = nearestAgencies(geo.lat, geo.lng, 4, pool.length ? pool : state.agencias);
+    r.geo = geo;
+  }
+  const parecidas = porNombre.filter((x) => x.score >= 0.5).map((x) => x.a);
+  if (!ranked.length) ranked = (parecidas.length ? parecidas : capitalAgencies(f)).slice(0, 4).map((a) => ({ a, km: null }));
+  if (!ranked.length) { r.note = `No hay agencias de ${f.departamento || 'este departamento'} en la base.`; return; }
+  r.agency = ranked[0].a;
+  r.km = ranked[0].km;
+  r.alternatives = ranked.slice(1, 4);
+  r.match = 'sugerida';
+  const ambigua = best && best.score >= MATCH_MIN;
+  r.note = ambigua
+    ? `«${nombre}» se parece a varias agencias; confirma con el cliente.`
+    : `No hay una agencia «${nombre}» en la lista de Shalom. ${geo ? `Se sugieren las más cercanas a «${direccion || nombre}»` : 'Se sugieren agencias del departamento'}; confirma con el cliente.`;
+  if (r.alternatives.length) r.note += ` Otras opciones: ${r.alternatives.map((x) => x.a.nombre + (x.km != null ? ` (${fmtKm(x.km)})` : '')).join(', ')}.`;
 }
 
 async function processRow(i) {
@@ -1906,6 +2076,23 @@ async function processRow(i) {
   const f = rowFields(i);
   r.searchText = buildSearchAddress(f);
   r.note = '';
+  r.match = null;
+  r.envio = isLima(f) ? 'lima' : (f.envio || '');
+  if (r.envio === 'lima') {
+    // Motorizado en Lima: no necesita agencia Shalom
+    r.geo = null;
+    r.agency = null;
+    r.km = null;
+    r.alternatives = [];
+    r.status = 'done';
+    r.note = 'Entrega por motorizado en Lima: no necesita agencia Shalom.';
+    return;
+  }
+  if (r.envio === 'agencia' && !r.manualGeo) {
+    await processAgencyRow(r, f);
+    r.status = 'done';
+    return;
+  }
   if (r.manualGeo) r.geo = r.manualGeo;
   else if (!f.direccion && !placeOf(f).distrito) r.geo = null;
   else r.geo = await geocodeClient(f);
@@ -2447,12 +2634,21 @@ function updateProgress(done, total, currentName, t0, finished = false) {
 function showFatal(msg) { const el = $('#fatal'); el.textContent = msg; el.hidden = false; }
 function hideFatal() { $('#fatal').hidden = true; }
 
+// Texto de la columna Precisión (y del Excel)
+function precLabel(r) {
+  if (r.envio === 'lima') return 'Motorizado';
+  if (r.match === 'elegida') return 'Agencia elegida';
+  if (r.match === 'manual') return 'Elegida a mano';
+  if (r.match === 'sugerida') return 'Por revisar';
+  if (r.geo) return PREC[r.geo.precision].label;
+  return r.agency ? 'Por distrito' : (r.status === 'error' ? 'Error' : 'No ubicada');
+}
+
 function badgeHtml(r) {
   const cat = category(r);
   if (cat === 'processing') return '<span class="badge processing"><span class="spinner" aria-hidden="true"></span>Buscando…</span>';
   if (cat === 'pending') return '<span class="badge">Pendiente</span>';
-  const label = r.geo ? PREC[r.geo.precision].label : (r.agency ? 'Por distrito' : (r.status === 'error' ? 'Error' : 'No ubicada'));
-  return `<span class="badge ${cat}">${esc(label)}</span>`;
+  return `<span class="badge ${cat}">${esc(precLabel(r))}</span>`;
 }
 
 function rowHtml(i) {
@@ -2476,8 +2672,9 @@ function rowHtml(i) {
     : '';
   const agCell = limaTag + (a
     ? `<div class="ag-name">${esc(a.nombre)}</div><div class="sub">${esc(agPlace)}${a.categoria ? ` · ${esc(a.categoria)}` : ''}</div>${a.aproximada ? '<span class="tag" title="La fuente no publica coordenadas de esta agencia; se ubicó de forma aproximada.">ubicación aprox.</span>' : ''}`
-    : (r.status === 'done' || r.status === 'error' ? '<span class="sub">Sin agencia sugerida</span>' : (lima ? '' : '<span class="sub">—</span>'))) + copyBtn;
-  const links = a
+    : (lima ? '' : (r.status === 'done' || r.status === 'error' ? '<span class="sub">Sin agencia sugerida</span>' : '<span class="sub">—</span>'))) + copyBtn;
+  // En Lima el envío es por motorizado: sin enlaces de Shalom ni de Maps
+  const links = a && !lima
     ? `<div class="maplinks"><a href="${esc(mapsAgencyUrl(a))}" target="_blank" rel="noopener" title="Abrir la ficha de la agencia en Google Maps">Ver en Maps</a><a href="${SHALOM_AGENCIAS_URL}" target="_blank" rel="noopener" data-shalom="${i}" title="Abre shalom.com.pe/agencias y copia el distrito para pegarlo en su buscador">Ver en Shalom</a>${r.geo ? `<a href="${routeUrl(r.geo, a)}" target="_blank" rel="noopener" title="Cómo llegar desde la ubicación del cliente hasta la agencia">Ver ruta</a>` : ''}</div>`
     : '—';
   return `
@@ -2501,6 +2698,8 @@ function rowHtml(i) {
 // Lima y Callao se entregan por motorizado; el resto del país, por agencia Shalom
 const LIMA_PROVINCIAS = ['lima', 'lima metropolitana', 'callao', 'provincia constitucional del callao', 'prov const del callao'];
 function isLima(f) {
+  if (f.envio === 'contraentrega') return true;
+  if (f.envio === 'agencia') return false;
   const prov = norm(f.provincia);
   if (prov) return LIMA_PROVINCIAS.includes(prov);
   return norm(f.departamento) === 'callao';
@@ -2558,12 +2757,6 @@ function updateRow(i) {
   tr.className = rowClass(i);
   tr.innerHTML = rowHtml(i);
   tr.hidden = !rowMatchesFilter(i);
-  if (state.processing && state.results[i].status === 'processing' && !tr.hidden) {
-    const rect = tr.getBoundingClientRect();
-    const wrap = $('#cardResults').getBoundingClientRect();
-    const resultsVisible = wrap.top < window.innerHeight && wrap.bottom > 0;
-    if (resultsVisible && (rect.top < 0 || rect.bottom > window.innerHeight)) tr.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  }
   updateFilterCount();
 }
 
@@ -2662,6 +2855,12 @@ function renderEditorAgencies() {
   const r = state.results[i];
   const f = rowFields(i);
   let list = r.geo ? nearestAgencies(r.geo.lat, r.geo.lng, 6) : localAgencies(f, true).slice(0, 6).map((a) => ({ a, km: null }));
+  if (f.envio === 'agencia' && !r.geo) {
+    // Agencia elegida: las del departamento con nombre más parecido
+    const { nombre, direccion } = splitAgencyText(f.direccion);
+    const orden = nombre ? rankByName(f, nombre, direccion).map((x) => x.a) : capitalAgencies(f);
+    list = [...r.alternatives.map((x) => x.a), ...orden].filter((a, k, arr) => a !== r.agency && arr.indexOf(a) === k).slice(0, 6).map((a) => ({ a, km: null }));
+  }
   if (r.agency && !list.some((x) => x.a === r.agency)) list = [{ a: r.agency, km: r.km }, ...list];
   $('#eAgBox').hidden = !list.length;
   $('#eAgencies').innerHTML = list.map(({ a, km }) => `
@@ -2698,7 +2897,10 @@ async function editorSearch() {
     updateRow(i);
     await processRow(i);
     GeoCache.save();
-    if (r.geo) editorMsg(`Ubicado (${PREC[r.geo.precision].label}).${r.agency ? ` Agencia sugerida: ${r.agency.nombre}, a ${fmtKm(r.km)}.` : ''}`, 'ok');
+    if (r.envio === 'lima') editorMsg('Pedido de Lima: se entrega por motorizado, no necesita agencia.', 'ok');
+    else if (r.match === 'elegida') editorMsg(`Agencia encontrada: ${r.agency.nombre}.`, 'ok');
+    else if (r.match === 'sugerida') editorMsg(`Revisa la agencia: ${r.note}`, 'warn');
+    else if (r.geo) editorMsg(`Ubicado (${PREC[r.geo.precision].label}).${r.agency ? ` Agencia sugerida: ${r.agency.nombre}, a ${fmtKm(r.km)}.` : ''}`, 'ok');
     else editorMsg('No se pudo ubicar. Prueba con otra dirección o pega coordenadas.', 'warn');
   } catch (err) {
     r.status = 'error';
@@ -2742,6 +2944,7 @@ function editorPickAgency(id) {
   const r = state.results[i];
   r.manualAgencyId = id;
   assignAgency(r, rowFields(i));
+  r.match = 'manual';
   r.status = 'done';
   r.note = buildNote(r);
   updateRow(i);
@@ -3005,7 +3208,7 @@ function exportExcel() {
       envio: isLima(f) ? 'Motorizado (Lima y Callao)' : 'Agencia Shalom',
       busqueda: r.searchText || buildSearchAddress(f),
       estado: r.status === 'error' ? 'Error' : ESTADO_EXPORT[cat],
-      precision: g ? PREC[g.precision].label : (r.status === 'done' ? (a ? 'Por distrito' : 'No ubicada') : ''),
+      precision: r.status === 'done' || r.status === 'error' ? precLabel(r) : '',
       lat: g ? round(g.lat, 6) : '',
       lng: g ? round(g.lng, 6) : '',
       agencia: a ? a.nombre : '',
@@ -3326,7 +3529,7 @@ function init() {
 }
 
 // Acceso para pruebas desde la consola del navegador
-window.BuscadorShalom = { state, haversineKm, cleanAddress, extractLandmark, extractZona, expandCity, buildSearchAddress, parseCoords, normDept, sameDept, autoMap, textSim, placeOf, districtArea, geocodeClient, Geo, pickCandidate, cleanAddress, streetPart, lastNumber, buildMessage, messageFor, waSendUrl, Sheet, estadoOf };
+window.BuscadorShalom = { state, haversineKm, cleanAddress, extractLandmark, extractZona, expandCity, buildSearchAddress, parseCoords, normDept, sameDept, autoMap, textSim, placeOf, districtArea, geocodeClient, Geo, pickCandidate, cleanAddress, streetPart, lastNumber, buildMessage, messageFor, waSendUrl, Sheet, estadoOf, rowFields, agencyNameScore, splitAgencyText, localidadDe, rankByName, capitalAgencies };
 
 init();
 })();
