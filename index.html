@@ -1181,16 +1181,24 @@ function rowFields(i) {
   };
   // El tipo de envío sale siempre de la hoja, aunque se corrija la fila
   let envio = tipoEnvio(m.distrito ? row[m.distrito] : '');
-  // Pedido de provincia con la columna Distrito vacía: no hay dirección de casa que ubicar, va por agencia
-  if (!envio && m.distrito && !clean(row[m.distrito]) && get('departamento')
-    && !isLima({ departamento: quitarEtiquetas(get('departamento')), provincia: quitarEtiquetas(get('provincia')) })) envio = 'agencia';
+  let departamento = quitarEtiquetas(get('departamento'));
+  const provincia = quitarEtiquetas(get('provincia'));
+  // Distrito vacío o "-": no hay dirección de casa que ubicar. Si es de provincia, va por agencia.
+  // En esas filas el departamento a veces viene en la columna Provincia.
+  if (!envio && m.distrito && !norm(row[m.distrito])) {
+    const dep = departamento || (DEPTS_NORM.includes(norm(provincia)) ? provincia : '');
+    if (dep && !isLima({ departamento: dep, provincia: provincia.replace(/\s*\(provincia\)/i, '') })) {
+      envio = 'agencia';
+      departamento = dep;
+    }
+  }
   const distrito = quitarEtiquetas(get('distrito'));
   return {
     envio,
     nombre: get('nombre'),
     whatsapp: get('whatsapp'),
-    departamento: quitarEtiquetas(get('departamento')),
-    provincia: quitarEtiquetas(get('provincia')),
+    departamento,
+    provincia,
     distrito: tipoEnvio(distrito) === 'agencia' ? '' : distrito,
     ciudad: get('ciudad'),
     direccion: get('direccion'),

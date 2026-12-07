@@ -23,3 +23,4 @@
   "Agencia elegida"). Lista las agencias del departamento, pide confirmación y guarda `NOMBRE, dirección` en la columna
   DIRECCIÓN de la hoja; el valor anterior queda como nota de la celda. Reemplaza la decisión de no guardar en la hoja.
 - **Distrito vacío en un pedido de provincia** se trata como envío por agencia ("Por revisar", con botón Corregir).
+- Distrito "-" cuenta como vacío; si Departamento está vacío se toma de Provincia (filas antiguas de la hoja).
